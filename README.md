@@ -1,8 +1,8 @@
 # 美联储讲话鹰鸽打分：三种大模型读法的小样本对比
 
-**这是一次小样本测试。** 抽了 90 篇美联储理事会的讲话和作证，其中 1 篇是采集错误，有效 89 篇，另加 496 句公开的人工标注句。结论只对这批样本成立，不能当作对全部美联储讲话的评估。分数是模型按评分表读文字得到的判断，不是美联储的数据，也不是投资建议。
+**这是一次小样本测试。** 样本是 90 篇：89 篇美联储理事会的讲话和作证，加 1 篇采集时混入的非讲稿页面，另加 496 句公开的人工标注句。结论只对这批样本成立，不能当作对全部美联储讲话的评估。分数是模型按评分表读文字得到的判断，不是美联储的数据，也不是投资建议。
 
-*English summary.* A small test, not a full evaluation: 89 speeches and testimonies by Federal Reserve Board members (90 drawn, one dropped as a collection error) were scored hawkish/dovish by three LLM set-ups under one fixed rubric — Claude Sonnet 5.5, GLM-5.4 without thinking, GLM-5.4 with thinking. The benchmark is the human-labelled test split of the Georgia Tech FOMC data set (496 sentences). On that benchmark GLM-5.4 with thinking has the highest weighted F1 (0.706 against 0.674 and 0.644). No human labels exist at document level; there the three set-ups are close to each other (median gap 7.7 points on a 200-point scale).
+*English summary.* A small test, not a full evaluation: 90 documents — 89 speeches and testimonies by Federal Reserve Board members and one non-speech page that entered at collection, which all three set-ups correctly read as "no stance" — were scored hawkish/dovish by three LLM set-ups under one fixed rubric — Claude Sonnet 5.5, GLM-5.4 without thinking, GLM-5.4 with thinking. The benchmark is the human-labelled test split of the Georgia Tech FOMC data set (496 sentences). On that benchmark GLM-5.4 with thinking has the highest weighted F1 (0.706 against 0.674 and 0.644). No human labels exist at document level; there the three set-ups are close to each other (median gap 7.7 points on a 200-point scale).
 
 ![三种读法的对比](compare.png)
 
@@ -14,11 +14,11 @@
 
 ## 样本和来源
 
-**讲稿。** 89 篇都是美联储理事会成员的公开讲稿：82 篇讲话、7 篇国会作证，发布于 2023-01-19 至 2026-11-20，涉及 10 位成员。全文取自理事会网站的讲话列表 <https://www.federalreserve.gov/newsevents/speeches.htm> 和作证列表 <https://www.federalreserve.gov/newsevents/testimony.htm>。每一篇的日期、发言人、标题、原文地址和三种读法的分数在 [sample_documents.csv](sample_documents.csv)。
+**讲稿。** 90 篇里 89 篇是美联储理事会成员的公开讲稿：82 篇讲话、7 篇国会作证，发布于 2023-01-19 至 2026-11-20，涉及 10 位成员。全文取自理事会网站的讲话列表 <https://www.federalreserve.gov/newsevents/speeches.htm> 和作证列表 <https://www.federalreserve.gov/newsevents/testimony.htm>。每一篇的日期、发言人、标题、原文地址和三种读法的分数在 [sample_documents.csv](sample_documents.csv)。
 
 **怎么抽的。** 候选是 2022-09 以来同时被 Econvitals Fedspeak Tracker 收录的理事会讲话和作证。按它给的分数从最鸽到最鹰等距抽 60 篇，再从它判为"无立场"的讲稿里随机抽 30 篇。Econvitals 的分数只用来分层，让样本覆盖鹰、鸽、无立场三种情况；它本身是另一套大模型读数，本测试不把它当标准答案。
 
-**剔除的 1 篇。** 理事会列表里，同一篇讲话在第二场活动上重讲时会另列一条，没有链接。采集脚本把这一条抓成了理事会首页。三种读法都判它"无立场"。发现后剔除，所以是 89 篇。
+**混入的 1 篇非讲稿页面。** 理事会列表里，同一篇讲话在第二场活动上重讲时会另列一条，没有链接。采集脚本把这一条抓成了理事会首页。它留在样本里：三种读法都判它"无立场"，对一个不含货币政策立场的页面，这是正确的判断。清单的 `note` 列标出了这一篇。
 
 **基准。** 佐治亚理工 FOMC 数据集的测试集，496 句，人工标为鸽派 135 句、鹰派 114 句、中性 247 句。数据集见 <https://huggingface.co/datasets/gtfintechlab/fomc_communication>，论文是 Shah、Paturi、Chava，*Trillion Dollar Words: A New Financial Dataset, Task & Market Analysis*，ACL 2023。数据集许可为 CC BY-NC 4.0，这里只报告测试结果，不转载句子。
 
@@ -69,7 +69,7 @@
 
 数据集论文里微调的 RoBERTa-large 加权 F1 是 0.717。
 
-讲稿层面，三种读法之间（89 篇里 56 篇三者都出了逐句文档分，58 篇三者都给了整篇分）：
+讲稿层面，三种读法之间（90 篇里 56 篇三者都出了逐句文档分，58 篇三者都给了整篇分）：
 
 | 两两比较 | 逐句文档分相关系数 | 平均绝对差（满刻度 200） | 整篇分相关系数 | 平均绝对差（满刻度 6） |
 |---|---:|---:|---:|---:|
@@ -80,14 +80,14 @@
 - 逐句文档分的三者分差：中位数 7.7，九成讲稿不超过 13.8，最大 28.3；56 篇里 40 篇在 10 分以内，2 篇超过 20 分。
 - 三者方向不一致（有正有负）的讲稿 6 篇，读数的绝对值都不到 20，都在零附近。
 - 整篇分的三者分差：58 篇里 42 篇不超过半档，10 篇相差 1 档及以上，最大 1.75 档。
-- "有没有立场"的判定，89 篇里三者只有 1 篇不一致。
-- 27 篇三种读法都不出逐句文档分（货币政策内容太少），6 篇只有部分读法出分。
+- "有没有立场"的判定，90 篇里三者只有 1 篇不一致。
+- 28 篇三种读法都不出逐句文档分（货币政策内容太少），6 篇只有部分读法出分。
 
 成本：GLM-5.4 开思考逐句读一篇平均输出约 1.1 万 token，是关思考的 9 倍。
 
 ## 局限
 
-- **样本小。** 89 篇讲稿，496 句标注句。加权 F1 的区间约 ±0.04，只反映句子抽样，不含同一模型重读的波动（Sonnet 第一次读数 0.644，两次平均 0.658）。
+- **样本小。** 90 篇文档，496 句标注句。加权 F1 的区间约 ±0.04，只反映句子抽样，不含同一模型重读的波动（Sonnet 第一次读数 0.644，两次平均 0.658）。
 - **读数次数不同。** GLM-5.4 开思考只读一次，另两种各读两次。讲稿层面的比较里，它的读数没有经过平均。
 - **基准只有句子级。** 标注句是脱离上下文的单句，而正式打分是把句子放在全文里读。标注本身有噪声：回顾历史、"温和""大体平衡"这类句子常被标成鹰或鸽，本评分表判为中性。
 - **讲稿层面没有人工标注。** 那一层只能说三种读法彼此接近，不能说哪一种对。
@@ -100,7 +100,7 @@
 | 文件 | 内容 |
 |---|---|
 | `compare.png` | 对比图。第一行是对人工标注的结果，下三行是讲稿层面三种读法之间的差异 |
-| `sample_documents.csv` | 89 篇讲稿：日期、发言人、类型、标题、原文地址、句数，三种读法的逐句文档分（`hds_*`）和整篇分（`whole_*`，`NA` 为无立场，空为没有分） |
+| `sample_documents.csv` | 90 篇文档：日期、发言人、类型、标题、原文地址、句数、备注（`note` 标出那篇非讲稿页面），三种读法的逐句文档分（`hds_*`）和整篇分（`whole_*`，`NA` 为无立场，空为没有分） |
 | `rubric/sentence_v1.md` | 逐句评分表 |
 | `rubric/document_v1.md` | 整篇评分表 |
 
