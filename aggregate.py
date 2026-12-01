@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Speaker -> lean -> meeting probability. Reproduces lean_meetings.csv from lean_reads.csv and voters.csv.
+"""Speaker -> lean -> meeting probability. Reproduces lean_meetings.csv from speaker_reads.csv and voters.csv.
 
   python aggregate.py
 
-lean_reads.csv   one row per document: the expected cumulative number of 25bp moves the speaker would favour by the end of
-                 each of the next three FOMC meetings (e1, e2, e3; hikes +, cuts -), read by an LLM under rubric/lean_v1.md
-voters.csv       who voted at each meeting (FOMC statements) or is expected to vote (roster and rotation)
+speaker_reads.csv   one row per member and meeting: an LLM read, under rubric/speaker_v1.md, of everything the member said in
+                    the period before that meeting. lean_next_meeting is the share of one 25bp hike the member would favour
+                    at that meeting (negative = cut); lean_second_meeting and lean_third_meeting are the further shares
+                    favoured at the two meetings after it.
+voters.csv          who voted at each meeting (FOMC statements) or is expected to vote (roster and rotation)
 
-Per meeting M (the first meeting after the documents):
-  member's lean      mean of the member's reads in the period before M (documents marked not relevant carry no view)
-  mean lean          mean of e1 over the voters of M who have a read: the favoured share of one 25bp hike at M
-  majority           P(more than half of the voters of M favour a hike), each voter an independent yes with probability
-                     clip(e1, 0, 1); voters without a read get the mean of the others
-  increments         mean of e2 - e1 over the voters of the meeting after M, and of e3 - e2 over the voters of the third
+Per meeting M:
+  mean lean       mean of lean_next_meeting over the voters of M who have a read
+  majority        P(more than half of the voters of M favour a hike), each voter an independent yes with probability
+                  clip(lean_next_meeting, 0, 1); voters without a read get the mean of the others
+  second, third   mean of lean_second_meeting over the voters of the meeting after M, and of lean_third_meeting over the
+                  voters of the third meeting
 Standard library only.
 """
 import csv
@@ -40,24 +42,19 @@ def main():
     for r in csv.DictReader(open(HERE / "voters.csv", encoding="utf-8-sig")):
         voters[r["meeting"]].append(r["member"])
     meetings = sorted(voters)
-    by = defaultdict(lambda: defaultdict(list))
-    n_docs = defaultdict(int)
-    for r in csv.DictReader(open(HERE / "lean_reads.csv", encoding="utf-8-sig")):
-        n_docs[r["next_meeting"]] += 1
+    lean, n_docs = defaultdict(dict), defaultdict(int)
+    for r in csv.DictReader(open(HERE / "speaker_reads.csv", encoding="utf-8-sig")):
+        n_docs[r["next_meeting"]] += int(r["documents"])
         if r["not_relevant"] == "0":
-            by[r["next_meeting"]][r["speaker"]].append((float(r["e1"]), float(r["e2"]), float(r["e3"])))
-    print("meeting     documents  voters_with_a_view  mean_lean  majority  increment_2nd  increment_3rd")
-    for m in sorted(by):
-        avg = {s: [mean([v[k] for v in vs]) for k in range(3)] for s, vs in by[m].items()}
-        i = meetings.index(m)
-        have = [s for s in voters[m] if s in avg]
-        yes = [min(max(avg[s][0], 0.0), 1.0) for s in have]
+            lean[r["next_meeting"]][r["member"]] = [float(r[k]) for k in ("lean_next_meeting", "lean_second_meeting", "lean_third_meeting")]
+    print("meeting     documents  voters_with_a_view  mean_lean  majority  second_meeting  third_meeting")
+    for m in sorted(lean):
+        v, i = lean[m], meetings.index(m)
+        have = [s for s in voters[m] if s in v]
+        yes = [min(max(v[s][0], 0.0), 1.0) for s in have]
         maj = majority(yes + [mean(yes)] * (len(voters[m]) - len(have)))
-        inc = []
-        for k in (1, 2):
-            later = voters[meetings[i + k]] if i + k < len(meetings) else []
-            inc.append(mean([avg[s][k] - avg[s][k - 1] for s in later if s in avg]))
-        print(f"{m}  {n_docs[m]:9d}  {len(have):>9d}/{len(voters[m]):<8d}  {mean([avg[s][0] for s in have]):9.3f}  {maj:8.3f}  {inc[0]:13.3f}  {inc[1]:13.3f}")
+        later = [mean([v[s][k] for s in (voters[meetings[i + k]] if i + k < len(meetings) else []) if s in v]) for k in (1, 2)]
+        print(f"{m}  {n_docs[m]:9d}  {len(have):>9d}/{len(voters[m]):<8d}  {mean([v[s][0] for s in have]):9.3f}  {maj:8.3f}  {later[0]:14.3f}  {later[1]:13.3f}")
 
 
 if __name__ == "__main__":

@@ -2,82 +2,96 @@
 
 **这是一次小样本测试。** 只读了 2026-07-31 至 2026-11-25 的 65 篇讲稿，覆盖三个议息会期，其中两次会议已有结果。结论只对这批样本成立。读数是大语言模型按评分表读文字得到的判断，不是美联储的数据，不是市场定价，也不是投资建议。
 
-*English summary.* A small test, not an evaluation. An LLM (GLM-5.4 with thinking) reads each speech by an FOMC member blind, under one fixed rubric, and reports how many 25 bp moves the speaker would favour by the end of each of the next three meetings (decimals carry probability). The reads are averaged per member within an intermeeting period and aggregated over the voters of each meeting into (a) the mean favoured share of a hike and (b) the probability that a majority favours a hike. 65 documents from 2026-07-31 to 2026-11-25 (32 from the Board of Governors, 33 from ten Reserve Banks), three intermeeting periods, two decided meetings. Before the September 2026 hike the voters' mean lean was 0.53 of a hike, before the October hold 0.46; for the December meeting it is 0.68 (majority probability 83%), against 100% priced by fed funds futures.
+*English summary.* A small test, not an evaluation. For each FOMC member and intermeeting period, an LLM (GLM-5.4 with thinking) reads everything the member said in that period in one pass, name withheld, together with a short record of the same member's earlier reads. Under one fixed rubric it gives the member's hawkish or dovish stance on four topics (inflation, labour market, balance of risks, policy stance) and from them the share of a 25 bp hike the member would favour at each of the next three meetings; a stated path decides the lean, otherwise it is derived from the topic stances. The leans are aggregated over each meeting's voters. 65 documents, 39 member-period reads, three periods, two decided meetings. For the December 2026 meeting the voters' mean lean is 0.74 of a hike and the probability that a majority favours a hike is 96%, against 100% priced by fed funds futures. The two decided meetings are not told apart: the read before the October hold (0.68) is higher than before the September hike (0.62).
 
 ![倾向与概率](lean.png)
 
 ## 方法
 
-三步，每一步都可以单独核对。
+**1. 按发言人。** 把同一位 FOMC 成员在一个议息会期内的全部公开讲稿按时间顺序合在一起：理事会成员取自理事会网站，储备银行行长取自各行自己的网站。每位成员每个会期读一次。
 
-**1. 发言人。** 收集 FOMC 成员在一个议息会期内的公开讲稿：理事会成员取自理事会网站，储备银行行长取自各行自己的网站。
+**2. 读出投票倾向。** 模型拿到的是“某位成员”的档案，不给姓名：本会期的讲稿，加上这位成员此前各会期读数的摘要。它分两步回答：
 
-**2. 投票倾向。** 模型逐篇读讲稿，读出讲话人在之后三次会议上倾向的累计变动次数，记作 e1、e2、e3：
+- **分话题的鹰鸽态度**，−2（明确鸽派）到 +2（明确鹰派），没谈的不给：
+  - 通胀：认为通胀偏高、有黏性、有上行风险为鹰；
+  - 就业：认为就业市场偏紧或在走强为鹰，认为在走弱为鸽；
+  - 风险平衡：通胀上行风险占主导、需求强为鹰；就业和增长下行风险占主导为鸽；
+  - 政策松紧：认为当前立场不够紧、还需收紧为鹰；认为过紧、可以放松为鸽。
+- **之后三次会议的倾向**：该成员在每次会议上倾向加几次，一次 25 个基点记 1，小数表示概率（1.0 是明确倾向加一次，0.5 是各半，0 是倾向不变，负数是降息）。讲话里明确说了打算怎么投的，以它为准；没说的，由上面的话题态度推出，并参考这位成员相对自己此前的变化。
 
-- 一次 25 个基点记 1，加息为正，降息为负；
-- 小数表示概率：1.0 是明确倾向加一次，0.5 是加与不加各半，0 是倾向不变；
-- e1 只管下一次会议，e2 − e1 是再下一次会议的增量，e3 − e2 是第三次的增量；
-- 同时给出依据（讲话里明确表态，或从形势描述推断）、把握程度和一句原文；
-- 与近期利率路径无关的讲稿（监管、支付、致辞等）记为无关，不参与汇总。
+每项态度和倾向都附一句原文作依据。评分表全文在 [rubric/speaker_v1.md](rubric/speaker_v1.md)。模型是智谱 GLM-5.4，开启思考，每份档案读一次。
 
-评分表全文在 [rubric/lean_v1.md](rubric/lean_v1.md)。模型看不到讲话人、日期和标题，并被要求只按文本判断。模型是智谱 GLM-5.4，开启思考，每篇读一次。
+**3. 汇总成会议概率。** 对每次会议：
 
-**3. 汇总成会议概率。** 对每次会议，取它之前那个会期的读数：
+- **平均倾向** = 该次会议有读数的票委对它的倾向的平均，含义是“加一次 25 个基点”被倾向的份额，与利率期货隐含的已定价份额同一单位；
+- **多数倾向加息的概率** = 把每位票委看作一次独立投票，赞成加息的概率取他的倾向（截在 0 到 1 之间），算过半数赞成的概率；没有读数的票委按有读数者的平均处理；
+- 之后两次会议的数，按那两次会议各自的票委算：已开的会议用声明里的投票名单，未开且跨年的用次年的轮值表。
 
-- 每位成员取本会期各篇读数的平均；
-- **平均倾向** = 该次会议有表态的票委的 e1 的平均，含义是“加一次 25 个基点”被倾向的份额，与利率期货隐含的已定价份额同一单位；
-- **多数倾向加息的概率** = 把每位票委看作一次独立投票，赞成加息的概率取 e1（截在 0 到 1 之间），算过半数赞成的概率；没有表态的票委按有表态者的平均处理；
-- 之后两次会议的增量，按那两次会议各自的票委算：已开的会议用声明里的投票名单，未开且跨年的用次年的轮值表。
-
-`python aggregate.py` 用 [lean_reads.csv](lean_reads.csv) 和 [voters.csv](voters.csv) 重算下表。
+`python aggregate.py` 用 [speaker_reads.csv](speaker_reads.csv) 和 [voters.csv](voters.csv) 重算下表。
 
 ## 结果
 
-| 会议 | 实际决议 | 讲稿篇数 | 有表态的票委 | 平均倾向 | 多数倾向加息的概率 | 期货已定价的份额 |
+| 会议 | 实际决议 | 讲稿篇数 | 有读数的票委 | 平均倾向 | 多数倾向加息的概率 | 期货已定价的份额 |
 |---|---|---:|---:|---:|---:|---:|
-| 2026-09-16 | 加息 25 个基点 | 12 | 8/12 | 0.53 | 44% | 无存档 |
-| 2026-10-28 | 不变 | 27 | 9/12 | 0.46 | 26% | 22% |
-| 2026-12-09 | 未开 | 26 | 9/12 | 0.68 | 83% | 100% |
-| 2027-01-27（再加一次） | 未开 | 同上 | 8/12 | 0.48 | — | 70% |
-| 2027-03-17（再加一次） | 未开 | 同上 | 8/12 | 0.41 | — | 69% |
+| 2026-09-16 | 加息 25 个基点 | 12 | 8/12 | 0.62 | 74% | 无存档 |
+| 2026-10-28 | 不变 | 27 | 9/12 | 0.68 | 87% | 22% |
+| 2026-12-09 | 未开 | 26 | 10/12 | 0.74 | 96% | 100% |
+| 2027-01-27（再加一次） | 未开 | 同上 | 10/12 | 0.41 | — | 70% |
+| 2027-03-17（再加一次） | 未开 | 同上 | 10/12 | 0.29 | — | 69% |
 
 期货已定价的份额取自 centralbank.watch 的联邦基金期货隐含定价，数据日为 2026-10-13（10 月会议）和 2026-11-30（之后三次会议）；它不在本仓库的数据文件里，只作对照。
 
-12 月会议有表态的 9 位票委：Waller 1.30、Cook 1.00、Hammack 1.00、Barr 0.75、Logan 0.75、Paulson 0.55、Williams 0.50、Bowman 0.25、Jefferson 0.00。
+12 月会议有读数的 10 位票委（话题态度依次为通胀、就业、风险、政策）：
+
+| 票委 | 话题态度 | 12 月的倾向 | 依据 | 相对上一会期 |
+|---|---|---:|---|---|
+| Waller | +2 +1 +2 +2 | 1.30 | 明确表态 | 更鹰 |
+| Cook | +2 +1 +2 +2 | 1.00 | 明确表态 | 更鹰 |
+| Hammack | +2 · +2 +2 | 1.00 | 明确表态 | 不变 |
+| Logan | +2 +1 +2 +2 | 1.00 | 明确表态 | 不变 |
+| Paulson | +2 +1 +2 +2 | 1.00 | 明确表态 | 不变 |
+| Barr | +2 +1 +2 +2 | 0.75 | 明确表态 | 不变 |
+| Williams | +2 +1 +2 +2 | 0.40 | 由话题态度推出 | 更鹰 |
+| Bowman | +2 +1 +1 +1 | 0.35 | 由话题态度推出 | 首次 |
+| Jefferson | +2 +1 +1 +1 | 0.35 | 由话题态度推出 | 不变 |
+| Warsh | · · 0 0 | 0.25 | 由话题态度推出 | 不变 |
 
 怎么读这些数：
 
-- **12 月的倾向低于期货定价。** 9 位里 5 位在 0.75 以上，按多数票算是 83%；但态度居中的几位只说“视数据而定”，把平均数拉到 0.68。主席在这个会期没有可读的政策讲稿。
-- **已开的两次会议只分开了一点。** 加息的那次会前是 0.53，不变的那次是 0.46。方向对，差距小，两次会议不足以检验这套读数。
-- **图的下半部分**是每位成员历次讲稿对下一次会议的倾向，可以看出谁在转向。
+- **12 月的读数接近期货定价。** 10 位里 6 位在 0.75 以上，多数倾向加息的概率 96%。
+- **已开的两次会议没有分开，这是这套读法目前最大的问题。** 实际不变的 10 月会议，会前读数是 0.68，比实际加息的 9 月会议（0.62）还高，而当时期货只定价了 22%。讲话说的是方向（还要再加），不是哪一次会议加：10 月会前多数成员都在说需要进一步收紧，委员会那次却选择停一下。
+- **话题态度的区分度不高。** 在加息周期里几乎所有人谈通胀都偏鹰，四个话题大多是 +2 或 +1，分不出谁急谁不急。
+- **图的下半部分**是每位成员各会期对下一次会议的倾向，可以看出谁在转向。
 
 ## 样本和来源
 
-- **理事会成员 32 篇**：2026-07-31 以来的讲话和国会作证，取自 <https://www.federalreserve.gov/newsevents/speeches.htm> 和 <https://www.federalreserve.gov/newsevents/testimony.htm>。其中 1 条是理事会列表里没有链接的重复条目，采集成了理事会首页，模型判为无关，留在清单里。
-- **储备银行行长 33 篇**：取自纽约、克利夫兰、明尼阿波利斯、达拉斯、费城、芝加哥、里士满、旧金山、波士顿、亚特兰大十家储备银行自己的网站，含讲话、署名文章和三位行长对 7 月会议异议票的书面说明。其中 2 篇是对谈，文字取自活动页所嵌视频的英文字幕（清单的 `text_source` 列标明）；字幕没有说话人标记，主持人的话和行长的话混在一起。
-- **没有采到的**：圣路易斯和堪萨斯城两家的讲稿；只有视频且没有可用字幕的活动；多人会议的整场录像（字幕分不出谁在说话，没有采用）。
-- 每篇的日期、讲话人、席位、标题、原文地址和读数在 [lean_reads.csv](lean_reads.csv)。投票名单取自各次 FOMC 声明，未开会议的名单取自美联储公布的当年委员和轮值安排，见 [voters.csv](voters.csv)。
+- **理事会成员 32 篇**：2026-07-31 以来的讲话和国会作证，取自 <https://www.federalreserve.gov/newsevents/speeches.htm> 和 <https://www.federalreserve.gov/newsevents/testimony.htm>。其中 1 条是理事会列表里没有链接的重复条目，采集成了理事会首页，留在清单里。
+- **储备银行行长 33 篇**：取自纽约、克利夫兰、明尼阿波利斯、达拉斯、费城、芝加哥、里士满、旧金山、波士顿、亚特兰大十家储备银行自己的网站，含讲话、署名文章和三位行长对 7 月会议异议票的书面说明。其中 2 篇是对谈，文字取自活动页所嵌视频的英文字幕（`documents.csv` 的 `text_source` 列标明）；字幕没有说话人标记，主持人的话和行长的话混在一起。
+- **没有采到的**：圣路易斯和堪萨斯城两家的讲稿；只有视频且没有可用字幕的活动；多人会议的整场录像。
+- 每篇讲稿的日期、成员、席位、标题和原文地址在 [documents.csv](documents.csv)，每位成员每个会期的读数在 [speaker_reads.csv](speaker_reads.csv)。投票名单取自各次 FOMC 声明，未开会议的名单取自美联储公布的当年委员和轮值安排，见 [voters.csv](voters.csv)。
 
 ## 局限
 
-- 只有三个会期、两次已知结果，谈不上检验；数字会随着读入更多讲稿而变。
-- 缺主席的表态：主席在最近一个会期没有政策讲稿，记者会属于委员会文件，没有读入。
+- 只有三个会期、两次已知结果，而且这两次没有分开；单次会议的概率还不能用，需要更多会期来校准。
+- 评分表要求“没谈利率路径时不要默认给零”，这会把所有人的倾向整体抬高。
+- 主席在最近一个会期没有政策讲稿，读数只能沿用此前的记录；记者会属于委员会文件，没有读入。
 - 行长讲稿不全，采访和视频活动大多没有文字。
-- 每篇只读一次，没有量重读的波动；模型可能知道讲稿之后发生的事，尽管评分表要求只按文本判断。
+- 每份档案只读一次，没有量重读的波动；模型看不到姓名，但讲稿内容可能暴露身份，它也可能知道讲稿之后发生的事。
 - “多数倾向加息的概率”假设票委独立投票。实际的决议由主席提案、委员会基本一致通过，这个数会偏向两端。
-- 汇总只算了票委，没有区分主席、副主席和普通票委的分量。
 
 ## 文件
 
 | 文件 | 内容 |
 |---|---|
-| `lean.png` | 上：每次会议的平均倾向、多数倾向加息的概率、期货已定价的份额和实际决议；下：每位成员历次讲稿对下一次会议的倾向 |
-| `lean_reads.csv` | 每篇讲稿一行：日期、讲话人、席位、类型、标题、原文地址、文字来源、所对应的下一次会议、是否无关、依据、e1、e2、e3、把握程度、支持的原文句子 |
+| `lean.png` | 上：每次会议的平均倾向、多数倾向加息的概率、期货已定价的份额和实际决议；下：每位成员各会期对下一次会议的倾向 |
+| `speaker_reads.csv` | 每位成员每次会议一行：会前讲稿篇数、四个话题的态度、依据、相对上一会期的变化、对三次会议各自的倾向、把握程度、支持的原文句子、模型的理由 |
+| `documents.csv` | 读入的 65 篇讲稿：所对应的会议、成员、席位、日期、类型、标题、原文地址、文字来源 |
 | `voters.csv` | 每次会议的票委：`voted` 为声明里的实际投票名单，`expected` 为未开会议的预期名单 |
 | `lean_meetings.csv` | 上面结果表的数字 |
-| `aggregate.py` | 由前两个文件重算结果表，只用标准库 |
-| `rubric/lean_v1.md` | 评分表 |
+| `aggregate.py` | 由 `speaker_reads.csv` 和 `voters.csv` 重算结果表，只用标准库 |
+| `rubric/speaker_v1.md` | 评分表 |
 
 ## 旧版本
 
-本仓库原先放的是另一项小样本测试：三种大模型读法对 90 篇理事会讲稿逐句打鹰鸽分的对比。那套做法用语气的水平去判断决议，后来发现分不开加息和不变的会议，所以改成了现在这套直接读投票倾向的方法。旧版本的说明、数据和图在提交 `28633e0` 里。
+- 提交 `c08d9b5`：同一批讲稿逐篇单独读（不按人合并，也不分话题），12 月的平均倾向是 0.68。
+- 提交 `28633e0`：最早的小样本测试，三种大模型读法对 90 篇理事会讲稿逐句打鹰鸽分的对比。
